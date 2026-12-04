@@ -1,0 +1,191 @@
+---
+title: "FInalProject"
+output: html_document
+---
+
+```{r}
+renv::deactivate()
+library(tidyverse)
+library(dplyr)
+library(tree)
+library(stringr)
+```
+#This code loads in libraries, and gives us a glimpse of how clean our dataset is
+```{r}
+cities <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/refs/heads/main/data/2022/2022-12-20/cities.csv")
+glimpse(cities)
+colSums(is.na(cities))
+```
+# EXTRACTION
+We can see that there are only 10 na values in precipitation and 8 in wind. Since precipitation and wind are both numeric variables that can be explored, we must extract the data where wind and avg precip are not na. Since there are only a max of 18 rows (out of 236) that will be removed, filtering out nas will be safe.
+```{r}
+cities <- cities %>%
+  filter(!is.na(avg_annual_precip))%>%
+  filter(!is.na(wind))
+colSums(is.na(cities))
+#segmenting precipitation by Koppen climate zone. Koppen defines the different type of climates e.g Mediteranean, Sub Tropical Rain Forests.
+#Cities are categorized into Koppen climate zones in the descending order of precipitation
+cities %>%
+  group_by(koppen)%>%
+  summarize(mean_precip=mean(avg_annual_precip,na.rm=TRUE))%>%
+  arrange(desc(mean_precip))
+```
+The climate zone that has the most precipitation is Am (Tropical Monsoon)
+#Below, we are plotting each of the numeric, weather relates variables, to visualize the raw data and to determine which relationships would be good for running a linear model
+```{r}
+numeric_columns <- data.frame(cities$distance_to_coast,cities$elevation,cities$lat,cities$lon,cities$avg_annual_precip)
+numeric_columns
+pairs(numeric_columns)
+#Display a correlation matrix of all the target variables
+cor(numeric_columns)
+# Plotting relationship between longitude and precipitation e.g. Do cities on East Coast get more precipitation
+ggplot(cities,aes(x=lon,y=avg_annual_precip))+
+  geom_point()+
+  geom_smooth(method="loess")+
+  labs(title="Do cities with  precipitation lie eastward",x="longitude",y="annual precip")
+# Plotting relationship between longitude and wind e.g. Our cities on east coast are more windy?
+ggplot(cities,aes(x=lon,y=wind))+
+  geom_point()+
+  labs(title="are cities in the east more windy",x="longitude",y="wind")
+
+# Plotting relationship between distance to coast and precipitation e.g. Do cities on coast get more precipitation?
+ggplot(cities,aes(x=distance_to_coast,y=avg_annual_precip))+
+  geom_point()+
+  labs(title="Are coastal cities more rainy?")
+
+# Plotting relationship between elevation and precipitation e.g. Do cities on elevation get more precipitation?
+ggplot(cities,aes(x=elevation,y=avg_annual_precip))+
+  geom_point()+
+  labs(title="DO cities in the US with a higher elevation get more rain?",x="elevation",y="precipitation")
+ggplot(cities,aes(x=lat,y=avg_annual_precip))+
+  geom_point()+
+  labs(title="are cities further north wetter?",x="latitude",y="average precipitation")
+
+  
+```
+# The main question: What is the best predictor of average rain in US Cities?
+From the output, we can see that the best correlaiton is between precipitation and leevation. Insterestingly, ther is a negative correlation betwene elevation and precip. This is likely becasue cities in teh midwest and east are at lower elevations and get more precipitation that the dry, mountanous west.
+```{r}
+pairs(numeric_columns)
+```
+
+
+```{r}
+```
+#Below, we are now looking at the correlations of two primary relationships.
+# There are two main relationships that affect precipitation the most: Distance from coast and elevaiton. As the location gets farther from the coast, how does the precipitation change? How strong is the relationship
+The secondary question: In the US, are cities at a higher elevation wetter or drier?
+```{r}
+cor(cities$avg_annual_precip,cities$distance_to_coast)
+
+cor(cities$avg_annual_precip,cities$elevation)
+```
+# We see similar correlation for both relationships. 
+Between precipitation and distance to coast, there is a weak negative relationship. This means that coastal cities are wetter than cities further from the coast.
+We can see that a -0.6 correlation indicates a medium, negative relationship, meaning lower elevations get more precipitation in the US. This is likely because a lot of rainy cities are in the east coast where there are less mountains, hence the results..
+
+```{r}
+```
+
+# Below, we will split the data into train and test portions. The relationship between precip and distance to coast can be modeled linearly based on the graph earlier. However, when we plotted precip vs elevation, there is clearly an exponential decay present. As when the funciton passes a certain threshold, the precipitation doesn't decrease any further while the elevation increases further.
+```{r}
+
+```
+```{r}
+#Use the classic train-test-split with 80% train and 20% test
+cutoff <- round((nrow(cities)*0.8))
+trains <- sample(x=1:nrow(cities),size=cutoff)
+train<-cities[trains,]
+
+test <- cities[-trains,]
+
+#Fit our first model (precipitation as a function of distance to coast)
+model<-lm(avg_annual_precip~distance_to_coast,data=train)
+summary(model)
+
+#Display the 95 percent confidence intervals
+confint(model)
+
+#Fit our second model (precipitation as a function of elevation) using an exponential decay function
+model <- lm(log(avg_annual_precip)~elevation,data=train)
+#summary and confidence intervals
+summary(model)
+confint(model)
+```
+
+#Now, we are going to have our model predict the values in our test set, and compare its' results to the actual data to calculate the error
+```{r}
+logpred <- predict(model,newdata=test)
+
+#Convert predictions into original units
+org_pred <- exp(logpred)
+
+#Calculate the mean squared error
+mse <- mean((test$avg_annual_precip-org_pred)^2)
+cat("mse:",mse)
+cat("mean",mean(test$avg_annual_precip))
+cat("standard deviation",sd(test$avg_annual_precip))
+
+# Create a data frame to allow us to plot the model's function vs the actual test values
+df <- data.frame(logpred,avg_annual_precip=test$avg_annual_precip,elevation=test$elevation)
+ggplot(df,aes(x=elevation))+
+  geom_point(aes(y=avg_annual_precip),color="blue")+
+  geom_line(aes(y=exp(logpred)))+
+  labs(title="Model Predictions vs test set data",x="elevation",y="average precip")
+```
+The graph above shows the accuracy of the model's predictions(black line) to the actual raw data(black points)
+# The final answer:
+# The data demonstrates an inverse relationship between elevation and precipitation across U.S. cities, where elevation serves as the strongest predictor and the trend follows an exponential decay function.
+
+The relationship has a higher error term, and the model does not fully represent the data due to multiple other factors that affect precipitation. The model has a slight issue with bias, as it is slightly underfitted. Let's try a multiple linear regression model.
+
+```{r}
+new=lm(avg_annual_precip~distance_to_coast+elevation+lon,data=cities)
+summary(new)
+confint(new)
+```
+# We can now see that the r2 did not increase significantly, and that the added distance to coast term has a very high p value. This shows that distance to coast does not affect precipitation linearly. There are also large standard error terms as well.
+What about a decision tree?
+A random forest allows us to limit overfitting while still providing more accurate results.
+```{r}
+
+
+#using the pre installed library
+library(randomForest)
+#initializing randomness
+set.seed(42)
+#creating a random forest model modeling precipitation on elevation and distance to coast+longitude(ecase a west coast and east coast city have different precip trends)
+model <- randomForest(avg_annual_precip~elevation+distance_to_coast+lon,
+                      data=train,#using train data
+                      ntree=55,#50 trees, the more trees the more computational energy involved. Also more trees need more rows, we only have about 200
+                      maxnodes=6,#We limit tree complexity as the relationship isn't very complicated, and we only have 200 rows to model. We don't want to overfit our model.
+                      nodesize = 9#our node size determines the size of our leaves, which control how many splits are being made inside of each decision tree. A node size of 9 means that a tree will stop splitting once it has a node that contains around 9 rows(or slightly more)
+                      
+                      )
+predictions=predict(model,test)
+trains=predict(model,train)
+#calculating the mae, how much error the model produces on average
+mae<- mean(abs(train$avg_annual_precip-trains))
+mae
+mse <- mean((test$avg_annual_precip-predictions)^2)
+mae <- mean(abs(test$avg_annual_precip-predictions))
+mae
+mse
+rpd <-((100*mae)/(mean(test$avg_annual_precip)))
+d <- sqrt(mse)
+cat("Percent of average value errored ",rpd)
+cat("rmse ",sqrt(mse))
+sdx=sd(test$avg_annual_precip)
+cat("rpd ",sdx/d)# A good RPD score is greater than 2, 1.7 is considered medium
+testframe=data.frame(avgprecip=test$avg_annual_precip,pred=predictions)
+ggplot(testframe,aes(x=avgprecip,y=pred))+#plot error
+  geom_point()+
+  geom_smooth(method="lm")
+importance(model)#what variables are more important to our random forest
+```
+# Our results show that a random forest model is a good way of visualizing the data. The average error is still high at 8, which is due to the natural presence of other important variables. Our train and test mae are very similar, indicating a perfect bias variance balance.
+# To close, precipitation is related to distance from coast and average precipitation. They can be represented using a random forest mdoel with an error of 8. This means our model is semi reliable.
+```{r}
+getwd()
+```
+
