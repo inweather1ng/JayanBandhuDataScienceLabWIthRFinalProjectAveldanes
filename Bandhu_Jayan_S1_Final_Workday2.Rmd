@@ -1,0 +1,102 @@
+---
+title: "FInalProject"
+output: html_document
+---
+
+```{r}
+library(tidyverse)
+library(dplyr)
+library(tree)
+library(stringr)
+```
+#This code loads in libraries, and gives us a glimpse of how celan our dataset is
+```{r}
+cities <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/refs/heads/main/data/2022/2022-12-20/cities.csv")
+glimpse(cities)
+colSums(is.na(cities))
+```
+#We can see that there are only 10 na values in precipitatin and 8 in wind. Since precipitaiton and wind are both numeric variables that can be explored, we must filter the data where wind and avg precip are not na. SInce there are onlt a max of 18 rown that will be removed, filtering out nas will be relatively safe.
+```{r}
+cities <- cities %>%
+  filter(!is.na(avg_annual_precip))%>%
+  filter(!is.na(wind))
+```
+#Below, we are plotting each of the variables, to see relationships
+```{r}
+numeric_columns <- data.frame(cities$distance_to_coast,cities$elevation,cities$lat,cities$lon,cities$avg_annual_precip)
+numeric_columns
+pairs(numeric_columns)
+ggplot(cities,aes(x=lon,y=avg_annual_precip))+
+  geom_point()+
+  geom_smooth(method="loess")+
+  labs(title="Do cties with  precipitation",x="longitude",y="annual precip")
+ggplot(cities,aes(x=lon,y=wind))+
+  geom_point()+
+  labs(title="are cities in teh east more windy",x="longitude",y="wind")
+ggplot(cities,aes(x=distance_to_coast,y=avg_annual_precip))+
+  geom_point()+
+  labs(title="Are coastal cities more rainy?")
+ggplot(cities,aes(x=elevation,y=avg_annual_precip))+
+  geom_point()+
+  labs(title="Are cities in teh us with a higher elevation wetter? wetter?",x="elevation",y="precipitaion")
+ggplot(cities,aes(x=lat,y=avg_annual_precip))+
+  geom_point()+
+  labs(title="are cities further north wetter?",x="latitude",y="average precipitation")
+
+  
+```
+# THe main Question: WHat is the best predictor of Average rain in US Cities?
+
+
+```{r}
+pairs(numeric_columns)
+```
+
+
+```{r}
+```
+#Below, we are now looking at the correlations of two primary relationships.
+The main question: As the location gets farther from the coast, how does the precipitation change?
+The secondary question: In the US, are cities a t a higher elevation wetter or drier?
+```{r}
+cor(cities$avg_annual_precip,cities$distance_to_coast)
+cor(cities$avg_annual_precip,cities$elevation)
+```
+#We see similar correlation. We can see that a -0.6 correlation is gererally medium.
+
+```{r}
+```
+
+#Below, we will split the data into train and test portions. THe relationship between preip and distance to coast can be modeled linearly based on teh graph earlier. HOwever, when we are regressinf precip on distance to elevation, theere is clearly an exponential decay, as when teh funciton passes a certain threshold, the precipitation doesn't decrease any further than a certain elevaiton.
+```{r}
+coastal_precip <- lm(wind~elevation,data=cities)
+```
+```{r}
+cutoff <- round((nrow(cities)*0.8))
+trains <- sample(x=1:nrow(cities),size=cutoff)
+train<-cities[trains,]
+
+test <- cities[-trains,]
+model<-lm(avg_annual_precip~distance_to_coast,data=train)
+summary(model)
+confint(model)
+model <- lm(log(avg_annual_precip)~elevation,data=train)
+summary(model)
+confint(model)
+```
+#Now, we are going to have our model predict the values in out test set, adn compare its results to the actual test set
+```{r}
+logpred <- predict(model,newdata=test
+            )
+org_pred <- exp(logpred)
+mse <- mean((test$avg_annual_precip-org_pred)^2)
+mse
+mean(test$avg_annual_precip)
+sd(test$avg_annual_precip)
+df <- data.frame(logpred,avg_annual_precip=test$avg_annual_precip,elevation=test$elevation)
+ggplot(df,aes(x=elevation))+
+  geom_point(aes(y=avg_annual_precip))+
+  geom_line(aes(y=exp(logpred)))+
+  labs(title="Model Predictions vs test set data",x="elevation",y="average precip")rr
+```
+The graph above shows the accuracy og the model's rpedicitons(black line) to the actual raw data(black points)
