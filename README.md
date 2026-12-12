@@ -1,5 +1,6 @@
 # JayanBandhuDataScienceLabWIthRFinalProjectAveldanes
-Overview
+Overview:
+
 This repository contains an exploratory data analysis and predictive modeling workflow in R examining average annual precipitation (avg_annual_precip) across U.S. cities using the TidyTuesday cities dataset. The analysis evaluates geographic and climatic predictors—including elevation, distance to coast, longitude, latitude, wind, and Köppen climate classifications—through correlation analysis, linear and log-transformed regressions, multiple linear regression, and a random forest model.
 
 Research Questions
